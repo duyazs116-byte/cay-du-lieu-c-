@@ -1,0 +1,2 @@
+Dữ liệu tổng hợp. x1 đến x4 độc lập, đều trong [-3,3], làm tròn 4 chữ số. x4 là nhiễu. Nhãn 1 nếu (x1 > 0.4 và x2 < 1) hoặc (x1 <= 0.4 và x3 > 1), đảo nhãn ngẫu nhiên với xác suất 8%. sample có ngưỡng x1 = 3, Gini giảm 0.5.
+all.csv gộp hai tập, dùng để kiểm tra hàm chia. Khi so sánh dùng train.csv (1200 dòng, 538 nhãn 1), test.csv (300 dòng, 134 nhãn 1). Không ghép all với train/test. Nếu cần chọn tham số, tách validation từ train. Chỉ mở test khi đã chốt cấu hình. constant dùng thử cột hằng, invalid có ô thiếu và nhãn sai.
