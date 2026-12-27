@@ -1,0 +1,4 @@
+phien_ban,so_nut,so_la,do_sau,acc_train,acc_test,xay_ms,du_doan_us,tn,fp,fn,tp,tham_so
+CART,107,54,12,1.0000,0.8200,0.7413,5.70,61,11,7,21,"Gini, maxDepth=khong gioi han, minSplit=2, minLeaf=1"
+ID3,137,103,4,0.9575,0.8900,0.1488,3.82,68,4,7,21,"Entropy, 4 nhom/dac trung (phan vi)"
+CART + cat tia,7,4,3,0.9450,0.9400,0.9617,1.73,72,0,6,22,"cost-complexity, alpha=0.007031 (chon tren 20% train lam tap xac thuc)"

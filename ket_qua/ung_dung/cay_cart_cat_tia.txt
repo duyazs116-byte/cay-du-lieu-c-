@@ -1,0 +1,9 @@
+=== Cay CART + cat tia (cost-complexity, alpha=0.007031 (chon tren 20% train lam tap xac thuc)) ===
+So nut: 7 | so la: 4 | do sau: 3
+GOC: tach theo so_buoi_vang  [n=400, lop0=294, lop1=106, giam Gini 0.2468]
+|-- so_buoi_vang <= 3.5 (Dung)  [n=315, lop0=289, lop1=26, giam Gini 0.01275]
+|   |-- ty_le_nop_bai <= 59.5 (Dung)  [n=48, lop0=35, lop1=13, giam Gini 0.2454]
+|   |   |-- diem_giua_ky <= 5.05 (Dung)  =>  LA: lop 1  [n=9, lop0=0, lop1=9]
+|   |   `-- diem_giua_ky > 5.05 (Sai)  =>  LA: lop 0  [n=39, lop0=35, lop1=4]
+|   `-- ty_le_nop_bai > 59.5 (Sai)  =>  LA: lop 0  [n=267, lop0=254, lop1=13]
+`-- so_buoi_vang > 3.5 (Sai)  =>  LA: lop 1  [n=85, lop0=5, lop1=80]
