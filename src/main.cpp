@@ -5,6 +5,7 @@
 //            ./dtree data/train.csv data/test.csv --batch  (chạy toàn bộ, in kết quả)
 
 #include <algorithm>
+#include <cctype>
 #include <chrono>
 #include <filesystem>
 #include <fstream>
@@ -37,6 +38,13 @@ struct App {
 };
 
 // ---------------- Nhập liệu an toàn ----------------
+static std::string trimStr(const std::string& s) {
+    size_t b = 0, e = s.size();
+    while (b < e && std::isspace((unsigned char)s[b])) ++b;
+    while (e > b && std::isspace((unsigned char)s[e - 1])) --e;
+    return s.substr(b, e - b);
+}
+
 static bool readLine(std::string& s) {
     if (!std::getline(std::cin, s)) return false;
     if (!s.empty() && s.back() == '\r') s.pop_back();
@@ -48,6 +56,7 @@ static int askInt(const std::string& prompt, int lo, int hi, int def) {
         std::cout << prompt << " [" << def << "]: ";
         std::string s;
         if (!readLine(s)) std::exit(0);
+        s = trimStr(s);
         if (s.empty()) return def;
         try {
             size_t pos;
@@ -64,6 +73,7 @@ static double askDouble(const std::string& prompt) {
         std::cout << prompt << ": ";
         std::string s;
         if (!readLine(s)) std::exit(0);
+        s = trimStr(s);
         try {
             size_t pos;
             double v = std::stod(s, &pos);
@@ -78,6 +88,7 @@ static std::string askStr(const std::string& prompt, const std::string& def) {
     std::cout << prompt << " [" << def << "]: ";
     std::string s;
     if (!readLine(s)) std::exit(0);
+    s = trimStr(s);
     return s.empty() ? def : s;
 }
 
@@ -85,7 +96,7 @@ static std::string askStr(const std::string& prompt, const std::string& def) {
 static void classBalance(const std::vector<Sample>& d) {
     int c1 = 0;
     for (const auto& s : d) c1 += s.y;
-    std::cout << "  Phan bo lop: lop0=" << d.size() - c1 << ", lop1=" << c1 << "\n";
+    std::cout << "  Phan bo lop: lop0=" << ((int)d.size() - c1) << ", lop1=" << c1 << "\n";
 }
 
 static bool loadData(App& a) {
@@ -119,7 +130,7 @@ static double avgMs(F f, int repeat) {
 }
 
 static void buildAll(App& a) {
-    const int R = 5;  // xây lặp lại vài lần để thời gian ổn định
+    const int R = 5;
     double msCart = avgMs([&] { a.cart = buildCART(a.train, a.cartP); }, R);
     double msId3 = avgMs([&] { a.id3 = buildID3(a.train, a.id3P); }, R);
     double msPr = avgMs(
@@ -168,6 +179,11 @@ static void predictManual(App& a) {
     explainSample(a.cart, a.train, x, y, std::cout);
     explainSample(a.id3, a.train, x, y, std::cout);
     explainSample(a.pruned, a.train, x, y, std::cout);
+
+    std::cout << "\n########## SO SANH NUT RE NHANH DAU TIEN ##########\n";
+    comparePaths(a.cart, a.id3, x, std::cout);
+    comparePaths(a.cart, a.pruned, x, std::cout);
+    comparePaths(a.id3, a.pruned, x, std::cout);
 }
 
 static void runBatch(App& a) {
@@ -189,6 +205,19 @@ static void runBatch(App& a) {
     analyzeMistakes(a.cart, a.train, a.test, std::cout, 3);
     analyzeMistakes(a.id3, a.train, a.test, std::cout, 3);
     analyzeMistakes(a.pruned, a.train, a.test, std::cout, 3);
+
+    std::cout << "\n########## 6b. NUT RE NHANH DAU TIEN KHI CART vs ID3 DOAN KHAC NHAU ##########\n";
+    int shown = 0;
+    for (const Sample& s : a.test) {
+        int p1 = predict(a.cart, s.x), p2 = predict(a.id3, s.x);
+        if (p1 != p2) {
+            std::cout << "\n# Mau test dong " << s.line << " (nhan that=" << s.y << ")\n";
+            comparePaths(a.cart, a.id3, s.x, std::cout);
+            if (++shown >= 2) break;
+        }
+    }
+    if (shown == 0) std::cout << "(Khong co mau nao CART va ID3 doan khac nhau trong tap test)\n";
+
     std::cout << "\n########## 7. CAY LON HON CO TOT HON? ##########\n";
     CartParams base = a.cartP;
     depthSweep(a.train, a.test, base, std::min(15, std::max(1, treeDepth(a.cart.root.get()))), std::cout,
@@ -207,7 +236,7 @@ int main(int argc, char** argv) {
     }
     if (paths.size() >= 1) a.trainPath = paths[0];
     if (paths.size() >= 2) a.testPath = paths[1];
-    if (paths.size() == 1) a.testPath = paths[0];  // chỉ một tệp (vd. sample.csv): dùng làm cả train và test
+    if (paths.size() == 1) a.testPath = paths[0];
 
     if (batch) {
         runBatch(a);
@@ -224,7 +253,7 @@ int main(int argc, char** argv) {
                   << " 2. Thiet lap tham so\n"
                   << " 3. Xay dung 3 cay (CART, ID3, CART + cat tia)\n"
                   << " 4. Hien thi cau truc cay\n"
-                  << " 5. Du doan mot mau nhap tay (xem duong di tren ca 3 cay)\n"
+                  << " 5. Du doan mot mau nhap tay (xem duong di tren ca 3 cay + so sanh nut re)\n"
                   << " 6. Bang so sanh 3 phien ban (+ xuat CSV)\n"
                   << " 7. Phan tich mau kiem tra bi phan loai sai\n"
                   << " 8. Thi nghiem: cay lon hon co du doan tot hon? (quet do sau)\n"
@@ -262,11 +291,13 @@ int main(int argc, char** argv) {
                 break;
             }
             case 5: predictManual(a); break;
-            case 6:
+            case 6: {
                 printComparison(a.results, std::cout);
-                printPrunePath(a.prunePath, a.alpha, std::cout, (fs::create_directories(a.outDir), a.outDir + "/duong_cat_tia.csv"));
+                fs::create_directories(a.outDir);
+                printPrunePath(a.prunePath, a.alpha, std::cout, a.outDir + "/duong_cat_tia.csv");
                 exportComparisonCSV(a.results, a.outDir + "/so_sanh.csv");
                 break;
+            }
             case 7: {
                 const Tree& t = pickTree(a);
                 int k = askInt("So mau sai toi da muon xem", 1, 1000, 5);
