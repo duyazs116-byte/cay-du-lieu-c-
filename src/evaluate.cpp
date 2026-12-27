@@ -167,7 +167,34 @@ void analyzeMistakes(const Tree& t, const std::vector<Sample>& train, const std:
     }
     if ((int)wrong.size() > maxShow) os << "\n... (an " << wrong.size() - maxShow << " mau sai con lai)\n";
 }
-
+void comparePaths(const Tree& t1, const Tree& t2, const double x[], std::ostream& os) {
+    if (!t1.root || !t2.root) { os << "  (mot trong hai cay rong)\n"; return; }
+    int pred1 = predict(t1, x), pred2 = predict(t2, x);
+    os << "\n--- So sanh duong di: " << t1.name << " vs " << t2.name << " ---\n";
+    os << "  Du doan: " << t1.name << " = " << pred1 << ", " << t2.name << " = " << pred2
+       << (pred1 == pred2 ? "  [GIONG NHAU]" : "  [KHAC NHAU]") << "\n";
+    const Node* n1 = t1.root.get();
+    const Node* n2 = t2.root.get();
+    int step = 0;
+    while (!n1->isLeaf() && !n2->isLeaf()) {
+        int b1 = childIndex(n1, t1.kind, x);
+        int b2 = childIndex(n2, t2.kind, x);
+        std::string br1 = branchText(n1, t1.kind, b1);
+        std::string br2 = branchText(n2, t2.kind, b2);
+        if (n1->feature != n2->feature || br1 != br2) {
+            os << "  => RE NHANH DAU TIEN tai do sau " << step << ":\n";
+            os << "     - " << t1.name << ": tach theo " << featureName(n1->feature)
+               << ", gia tri mau = " << fmtNum(x[n1->feature]) << " -> nhanh " << br1 << "\n";
+            os << "     - " << t2.name << ": tach theo " << featureName(n2->feature)
+               << ", gia tri mau = " << fmtNum(x[n2->feature]) << " -> nhanh " << br2 << "\n";
+            return;
+        }
+        n1 = n1->children[b1].get();
+        n2 = n2->children[b2].get();
+        ++step;
+    }
+    os << "  => Hai cay di cung huong den khi mot cay dung o la (do sau " << step << ").\n";
+}
 void depthSweep(const std::vector<Sample>& train, const std::vector<Sample>& test, const CartParams& base,
                 int maxD, std::ostream& os, const std::string& csvPath) {
     std::ofstream csv(csvPath);
