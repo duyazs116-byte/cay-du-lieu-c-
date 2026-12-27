@@ -2,3 +2,5 @@ dtree
 dtree.exe
 *.o
 *.out
+output/
+output_test/
