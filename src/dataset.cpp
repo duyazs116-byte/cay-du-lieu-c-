@@ -14,6 +14,9 @@ namespace {
 
 std::string trim(const std::string& s) {
     size_t b = 0, e = s.size();
+    if (s.size() >= 3 && (unsigned char)s[0] == 0xEF &&
+        (unsigned char)s[1] == 0xBB && (unsigned char)s[2] == 0xBF)
+        b = 3;
     while (b < e && (std::isspace((unsigned char)s[b]) || s[b] == '"')) ++b;
     while (e > b && (std::isspace((unsigned char)s[e - 1]) || s[e - 1] == '"')) --e;
     return s.substr(b, e - b);
