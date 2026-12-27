@@ -35,3 +35,5 @@ void depthSweep(const std::vector<Sample>& train, const std::vector<Sample>& tes
                 int maxD, std::ostream& os, const std::string& csvPath);
 
 void printPrunePath(const std::vector<PruneStep>& path, double chosen, std::ostream& os, const std::string& csvPath);
+// So sánh đường đi 2 cây trên cùng 1 mẫu; chỉ ra nút rẽ nhánh đầu tiên khác nhau
+void comparePaths(const Tree& t1, const Tree& t2, const double x[], std::ostream& os);
