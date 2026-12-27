@@ -1,286 +1,117 @@
+// id3.cpp
 #include "id3.h"
 
 #include <algorithm>
 #include <cmath>
-#include <iomanip>
-#include <numeric>
-#include <sstream>
 
 namespace {
-std::string fmtNum(double v) {
-    std::ostringstream oss;
-    oss << std::setprecision(4) << v;
-    return oss.str();
-}
-} // namespace
 
-ID3Tree::ID3Tree(ID3Params params) : params_(params) {
-    if (params_.numBins < 2) params_.numBins = 2;
-}
+const double EPS = 1e-12;
 
-FeatureDiscretizer ID3Tree::computeCuts(const std::vector<double>& values, int maxBins) {
-    FeatureDiscretizer disc;
-    if (values.empty()) {
-        disc.numBins = 1;
-        return disc;
-    }
-
-    int k = std::max(2, maxBins);
-    std::vector<double> sorted = values;
-    std::sort(sorted.begin(), sorted.end());
-
-    std::vector<double> uniqueVals;
-    uniqueVals.reserve(sorted.size());
-    for (double v : sorted) {
-        if (uniqueVals.empty() || v > uniqueVals.back()) {
-            uniqueVals.push_back(v);
-        }
-    }
-
-    if (static_cast<int>(uniqueVals.size()) <= k) {
-        disc.discreteExact = true;
-        disc.uniqueValues = uniqueVals;
-        disc.numBins = static_cast<int>(uniqueVals.size());
-        return disc;
-    }
-
-    // Chia theo phan vi: moi nhom co so mau xap xi nhau
-    disc.discreteExact = false;
-    disc.cutEdges.clear();
-    for (int i = 1; i < k; ++i) {
-        size_t idx = (static_cast<size_t>(i) * sorted.size()) / static_cast<size_t>(k);
-        if (idx > 0 && idx < sorted.size()) {
-            double edge = 0.5 * (sorted[idx - 1] + sorted[idx]);
-            if (disc.cutEdges.empty() || edge > disc.cutEdges.back()) {
-                disc.cutEdges.push_back(edge);
-            }
-        }
-    }
-    disc.numBins = static_cast<int>(disc.cutEdges.size()) + 1;
-    return disc;
-}
-
-int ID3Tree::binIndexForValue(const FeatureDiscretizer& disc, double value) {
-    if (disc.discreteExact) {
-        auto it = std::lower_bound(disc.uniqueValues.begin(), disc.uniqueValues.end(), value);
-        if (it == disc.uniqueValues.end()) {
-            return disc.uniqueValues.empty() ? 0 : static_cast<int>(disc.uniqueValues.size()) - 1;
-        }
-        int idx = static_cast<int>(it - disc.uniqueValues.begin());
-        if (idx > 0 && std::abs(value - disc.uniqueValues[idx - 1]) < std::abs(value - *it)) {
-            return idx - 1;
-        }
-        return idx;
-    }
-
-    int bin = 0;
-    while (bin < static_cast<int>(disc.cutEdges.size()) && value > disc.cutEdges[bin]) {
-        ++bin;
-    }
-    return bin;
-}
-
-std::string ID3Tree::describeBin(const FeatureDiscretizer& disc, int binIdx) {
-    if (disc.discreteExact) {
-        if (binIdx >= 0 && binIdx < static_cast<int>(disc.uniqueValues.size())) {
-            return "== " + fmtNum(disc.uniqueValues[binIdx]);
-        }
-        return "[nhom " + std::to_string(binIdx) + "]";
-    }
-
-    if (disc.cutEdges.empty()) return "[tat ca]";
-    if (binIdx == 0) return "<= " + fmtNum(disc.cutEdges[0]);
-    if (binIdx >= static_cast<int>(disc.cutEdges.size())) {
-        return "> " + fmtNum(disc.cutEdges.back());
-    }
-    return "(" + fmtNum(disc.cutEdges[binIdx - 1]) + ", " + fmtNum(disc.cutEdges[binIdx]) + "]";
-}
-
-double ID3Tree::calcEntropy(const std::vector<int>& indices,
-                            const std::vector<int>& y,
-                            int numClasses) {
-    if (indices.empty()) return 0.0;
-    std::vector<int> counts(std::max(2, numClasses), 0);
-    for (int idx : indices) {
-        int c = y[idx];
-        if (c >= 0 && c < static_cast<int>(counts.size())) {
-            ++counts[c];
-        }
-    }
-
-    double n = static_cast<double>(indices.size());
-    double entropy = 0.0;
-    for (int c : counts) {
+double entropy(int c0, int c1) {
+    int n = c0 + c1;
+    if (n == 0) return 0.0;
+    double h = 0;
+    for (int c : {c0, c1})
         if (c > 0) {
-            double p = static_cast<double>(c) / n;
-            entropy -= p * std::log2(p);
+            double q = (double)c / n;
+            h -= q * std::log2(q);
         }
-    }
-    return entropy;
+    return h;
 }
 
-void ID3Tree::fit(const Dataset& trainData) {
-    featureNames_ = trainData.featureNames;
-    discretizers_.clear();
-    root_.reset();
-
-    if (trainData.X.empty() || trainData.y.empty()) return;
-
-    int numFeatures = static_cast<int>(trainData.X[0].size());
-    if (static_cast<int>(featureNames_.size()) != numFeatures) {
-        featureNames_.clear();
-        for (int f = 0; f < numFeatures; ++f) {
-            featureNames_.push_back("x" + std::to_string(f + 1));
-        }
-    }
-
-    // Tinh nguong roi rac hoa chi tren tap train
-    discretizers_.resize(numFeatures);
-    for (int f = 0; f < numFeatures; ++f) {
-        std::vector<double> col;
-        col.reserve(trainData.X.size());
-        for (const auto& row : trainData.X) {
-            col.push_back(row[f]);
-        }
-        discretizers_[f] = computeCuts(col, params_.numBins);
-    }
-
-    std::vector<int> allIndices(trainData.X.size());
-    std::iota(allIndices.begin(), allIndices.end(), 0);
-
-    std::vector<int> rootCounts(std::max(2, trainData.numClasses), 0);
-    for (int yv : trainData.y) {
-        if (yv >= 0 && yv < static_cast<int>(rootCounts.size())) ++rootCounts[yv];
-    }
-    int rootMajority = majorityLabel(rootCounts, 0);
-
-    std::vector<bool> usedFeatures(numFeatures, false);
-    root_ = buildNode(trainData, allIndices, usedFeatures, 0, rootMajority);
+int binOf(const std::vector<double>& cuts, double v) {
+    return (int)(std::lower_bound(cuts.begin(), cuts.end(), v) - cuts.begin());
 }
 
-std::unique_ptr<TreeNode> ID3Tree::buildNode(const Dataset& data,
-                                             const std::vector<int>& indices,
-                                             std::vector<bool> usedFeatures,
-                                             int depth,
-                                             int parentMajority) const {
-    auto node = std::make_unique<TreeNode>();
-    node->isBinary = false;
-    node->sampleCount = static_cast<int>(indices.size());
-    node->counts.assign(std::max(2, data.numClasses), 0);
+struct Builder {
+    const std::vector<Sample>& data;
+    Id3Params p;
+    std::vector<std::vector<double>> cuts;
 
-    for (int idx : indices) {
-        int c = data.y[idx];
-        if (c >= 0 && c < static_cast<int>(node->counts.size())) {
-            ++node->counts[c];
-        }
-    }
+    std::unique_ptr<Node> build(const std::vector<int>& idx, std::vector<bool> used, int depth, int parentLabel) {
+        auto node = std::make_unique<Node>();
+        node->depth = depth;
+        for (int i : idx) node->count[data[i].y]++;
+        node->label = majorityLabel(node->count[0], node->count[1], parentLabel);
 
-    int label = majorityLabel(node->counts, parentMajority);
-    node->label = label;
+        int n = (int)idx.size();
+        if (n == 0 || node->count[0] == 0 || node->count[1] == 0) return node;
+        if (depth >= p.maxDepth || n < p.minSamplesSplit) return node;
 
-    int activeClasses = 0;
-    for (int c : node->counts) {
-        if (c > 0) ++activeClasses;
-    }
-
-    int numFeatures = static_cast<int>(discretizers_.size());
-    bool anyUnused = false;
-    for (int f = 0; f < numFeatures; ++f) {
-        if (!usedFeatures[f] && discretizers_[f].numBins > 1) {
-            anyUnused = true;
-            break;
-        }
-    }
-
-    if (activeClasses <= 1 || depth >= params_.maxDepth ||
-        static_cast<int>(indices.size()) < params_.minSamplesSplit || !anyUnused) {
-        node->isLeaf = true;
-        return node;
-    }
-
-    double baseEntropy = calcEntropy(indices, data.y, data.numClasses);
-    int bestFeature = -1;
-    double bestGain = 0.0;
-
-    for (int f = 0; f < numFeatures; ++f) {
-        if (usedFeatures[f]) continue;
-        const auto& disc = discretizers_[f];
-        if (disc.numBins <= 1) continue;
-
-        std::vector<std::vector<int>> buckets(disc.numBins);
-        for (int idx : indices) {
-            int b = binIndexForValue(disc, data.X[idx][f]);
-            buckets[b].push_back(idx);
-        }
-
-        double weightedEntropy = 0.0;
-        double total = static_cast<double>(indices.size());
-        for (const auto& bucket : buckets) {
-            if (!bucket.empty()) {
-                weightedEntropy += (static_cast<double>(bucket.size()) / total) *
-                                   calcEntropy(bucket, data.y, data.numClasses);
+        double H = entropy(node->count[0], node->count[1]);
+        double bestGain = EPS;
+        int bestF = -1;
+        for (int f = 0; f < numFeatures(); ++f) {
+            if (used[f] || cuts[f].empty()) continue;
+            int nb = (int)cuts[f].size() + 1;
+            std::vector<int> c0(nb, 0), c1(nb, 0);
+            for (int i : idx) {
+                int b = binOf(cuts[f], data[i].x[f]);
+                (data[i].y == 0 ? c0 : c1)[b]++;
+            }
+            double rem = 0;
+            for (int b = 0; b < nb; ++b) rem += (double)(c0[b] + c1[b]) / n * entropy(c0[b], c1[b]);
+            double gain = H - rem;
+            if (gain > bestGain + EPS) {
+                bestGain = gain;
+                bestF = f;
             }
         }
+        if (bestF < 0) return node;
 
-        double gain = baseEntropy - weightedEntropy;
-        if (gain > bestGain + 1e-12) {
-            bestGain = gain;
-            bestFeature = f;
-        }
-    }
-
-    if (bestFeature == -1) {
-        node->isLeaf = true;
+        node->feature = bestF;
+        node->gain = bestGain;
+        node->cuts = cuts[bestF];
+        int nb = (int)node->cuts.size() + 1;
+        std::vector<std::vector<int>> groups(nb);
+        for (int i : idx) groups[binOf(node->cuts, data[i].x[bestF])].push_back(i);
+        used[bestF] = true;
+        for (int b = 0; b < nb; ++b)
+            node->children.push_back(build(groups[b], used, depth + 1, node->label));
         return node;
     }
+};
 
-    const auto& bestDisc = discretizers_[bestFeature];
-    node->featureIndex = bestFeature;
-    node->gain = bestGain;
-    node->binEdges = bestDisc.cutEdges;
+}  // namespace
 
-    std::vector<std::vector<int>> buckets(bestDisc.numBins);
-    for (int idx : indices) {
-        int b = binIndexForValue(bestDisc, data.X[idx][bestFeature]);
-        buckets[b].push_back(idx);
-    }
-
-    usedFeatures[bestFeature] = true; // Moi dac trung chi dung 1 lan tren 1 duong di
-
-    node->branchLabels.resize(bestDisc.numBins);
-    for (int b = 0; b < bestDisc.numBins; ++b) {
-        node->branchLabels[b] = describeBin(bestDisc, b);
-        if (buckets[b].empty()) {
-            // Nhom khong co mau -> la mang nhan da so cua nut cha
-            auto leaf = std::make_unique<TreeNode>();
-            leaf->isLeaf = true;
-            leaf->label = label;
-            leaf->counts.assign(std::max(2, data.numClasses), 0);
-            leaf->sampleCount = 0;
-            node->children.push_back(std::move(leaf));
+std::vector<std::vector<double>> computeCuts(const std::vector<Sample>& train, int numBins) {
+    std::vector<std::vector<double>> all(numFeatures());
+    if (train.empty() || numBins < 2) return all;
+    for (int f = 0; f < numFeatures(); ++f) {
+        std::vector<double> v;
+        for (const Sample& s : train) v.push_back(s.x[f]);
+        std::sort(v.begin(), v.end());
+        std::vector<double> distinct = v;
+        distinct.erase(std::unique(distinct.begin(), distinct.end()), distinct.end());
+        std::vector<double>& c = all[f];
+        if ((int)distinct.size() <= numBins) {
+            for (size_t i = 0; i + 1 < distinct.size(); ++i) c.push_back((distinct[i] + distinct[i + 1]) / 2.0);
         } else {
-            node->children.push_back(
-                buildNode(data, buckets[b], usedFeatures, depth + 1, label));
+            size_t n = v.size();
+            for (int q = 1; q < numBins; ++q) {
+                size_t k = q * n / numBins;
+                double a = v[k - 1], b = v[k];
+                c.push_back(a < b ? (a + b) / 2.0 : a);
+            }
+            std::sort(c.begin(), c.end());
+            c.erase(std::unique(c.begin(), c.end()), c.end());
+            double maxV = distinct.back();
+            c.erase(std::remove_if(c.begin(), c.end(), [&](double x) { return x >= maxV; }), c.end());
         }
     }
-
-    return node;
+    return all;
 }
 
-int ID3Tree::predict(const std::vector<double>& sample) const {
-    std::vector<std::string> trace;
-    return predict(sample, trace);
-}
-
-int ID3Tree::predict(const std::vector<double>& sample, std::vector<std::string>& trace) const {
-    return predictWithPath(root_.get(), sample, featureNames_, trace);
-}
-
-std::vector<int> ID3Tree::predictBatch(const std::vector<std::vector<double>>& X) const {
-    std::vector<int> preds;
-    preds.reserve(X.size());
-    for (const auto& row : X) {
-        preds.push_back(predict(row));
-    }
-    return preds;
+Tree buildID3(const std::vector<Sample>& train, const Id3Params& p) {
+    Tree t;
+    t.name = "ID3";
+    t.kind = TreeKind::ID3;
+    t.params = "Entropy, " + std::to_string(p.numBins) + " nhom/dac trung (phan vi)" +
+               (p.maxDepth < 1000 ? ", maxDepth=" + std::to_string(p.maxDepth) : std::string());
+    Builder b{train, p, computeCuts(train, p.numBins)};
+    std::vector<int> idx(train.size());
+    for (size_t i = 0; i < idx.size(); ++i) idx[i] = (int)i;
+    t.root = b.build(idx, std::vector<bool>(numFeatures(), false), 0, 0);
+    return t;
 }

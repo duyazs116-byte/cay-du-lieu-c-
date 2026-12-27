@@ -1,0 +1,13 @@
+=== Cay CART + cat tia (cost-complexity, alpha=0.01133 (chon tren 20% train lam tap xac thuc)) ===
+So nut: 11 | so la: 6 | do sau: 3
+GOC: tach theo x3  [n=1200, lop0=662, lop1=538, giam Gini 0.0871]
+|-- x3 <= 1.134 (Dung)  [n=844, lop0=580, lop1=264, giam Gini 0.1301]
+|   |-- x1 <= 0.4039 (Dung)  =>  LA: lop 0  [n=487, lop0=441, lop1=46]
+|   `-- x1 > 0.4039 (Sai)  [n=357, lop0=139, lop1=218, giam Gini 0.3196]
+|       |-- x2 <= 1.05 (Dung)  =>  LA: lop 1  [n=241, lop0=27, lop1=214]
+|       `-- x2 > 1.05 (Sai)  =>  LA: lop 0  [n=116, lop0=112, lop1=4]
+`-- x3 > 1.134 (Sai)  [n=356, lop0=82, lop1=274, giam Gini 0.08879]
+    |-- x2 <= 1.045 (Dung)  =>  LA: lop 1  [n=233, lop0=18, lop1=215]
+    `-- x2 > 1.045 (Sai)  [n=123, lop0=64, lop1=59, giam Gini 0.3268]
+        |-- x1 <= 0.3997 (Dung)  =>  LA: lop 1  [n=65, lop0=9, lop1=56]
+        `-- x1 > 0.3997 (Sai)  =>  LA: lop 0  [n=58, lop0=55, lop1=3]
