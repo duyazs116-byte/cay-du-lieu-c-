@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<title>Demo cảnh báo sớm sinh viên</title>
+<style>
+  /* Giao diện đơn giản: chữ đen, nền trắng, viền xám */
+  body { font-family: sans-serif; background: #f0f4f8; color: #333;
+         padding: 20px; max-width: 1100px; margin: auto; }
+  h1 { color: #1e40af; font-size: 22px; }
+  h3 { color: #1e40af; font-size: 15px; margin: 0 0 10px; }
+  .row { display: flex; gap: 20px; }          /* chia 2 cột */
+  .col { flex: 1; }
+  .box { background: #fff; border-radius: 10px; padding: 16px;
+         margin-bottom: 14px; box-shadow: 0 1px 3px rgba(0,0,0,.1); }
+
+  /* Slider */
+  .field { margin-bottom: 12px; }
+  .field label { display: block; font-size: 13px; color: #555;
+                 margin-bottom: 4px; }
+  .field input { width: 100%; }
+
+  /* Kết quả lớn */
+  .result-big { font-size: 22px; font-weight: bold; text-align: center;
+                padding: 16px; border-radius: 10px; }
+  .result-bad { background: #fee2e2; color: #b91c1c; }  /* đỏ */
+  .result-good { background: #dcfce7; color: #166534; } /* xanh */
+
+  /* Card từng mô hình */
+  .model { padding: 10px; border: 1px solid #ddd; border-radius: 8px;
+           margin-bottom: 8px; font-size: 13px; }
+  .model.bad { border-left: 4px solid #dc2626; }
+  .model.good { border-left: 4px solid #16a34a; }
+  .step { padding: 3px 6px; margin: 2px 0; background: #f3f4f6;
+          border-radius: 4px; font-family: monospace; font-size: 12px; }
+
+  /* Hộp cảnh báo vàng */
+  .warn { background: #fef3c7; border: 1px solid #f59e0b;
+          padding: 10px; border-radius: 8px; margin: 8px 0; font-size: 13px; }
+
+  /* Bảng */
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { padding: 8px; border-bottom: 1px solid #e5e7eb; text-align: left; }
+  th { background: #f9fafb; }
+
+  button { background: #1e40af; color: white; border: none;
+           padding: 6px 12px; border-radius: 6px; cursor: pointer;
+           font-size: 12px; margin-right: 6px; margin-top: 4px; }
+</style>
+</head>
+<body>
+
+<h1>Demo cảnh báo sớm sinh viên có nguy cơ trượt môn</h1>
+<p>Nhập thông tin sinh viên → 3 mô hình dự đoán: CART, ID3, CART + cắt tỉa.</p>
+
+<div class="row">
+  <!-- CỘT TRÁI: NHẬP LIỆU -->
+  <div class="col">
+    <div class="box">
+      <h3>1. Nhập thông tin</h3>
+
+      <div class="field">
+        <label>Số buổi vắng (0–8): <b id="v_vang">2</b></label>
+        <input id="r_vang" type="range" min="0" max="8" value="2" step="1">
+      </div>
+      <div class="field">
+        <label>Điểm giữa kỳ (0–10): <b id="v_diem">7.6</b></label>
+        <input id="r_diem" type="range" min="0" max="10" value="7.6" step="0.1">
+      </div>
+      <div class="field">
+        <label>Tỉ lệ nộp bài (%): <b id="v_nop">83</b></label>
+        <input id="r_nop" type="range" min="20" max="100" value="83" step="1">
+      </div>
+      <div class="field">
+        <label>Tháng sinh (cột nhiễu): <b id="v_thang">4</b></label>
+        <input id="r_thang" type="range" min="1" max="12" value="4" step="1">
+      </div>
+
+      <!-- 3 nút mẫu có sẵn -->
+      <button onclick="setPreset(5,4.2,86,3)">Vắng 5, GK 4.2 (nguy cơ)</button>
+      <button onclick="setPreset(0,8.8,95,7)">Vắng 0, GK 8.8 (an toàn)</button>
+      <button onclick="setPreset(2,7.6,83,4)">Mẫu CART vs ID3 khác nhau</button>
+    </div>
+  </div>
+
+  <!-- CỘT PHẢI: KẾT QUẢ -->
+  <div class="col">
+    <div class="box">
+      <h3>2. Kết quả dự đoán</h3>
+      <div id="resultBig" class="result-big result-good">AN TOÀN</div>
+    </div>
+
+    <div class="box">
+      <h3>3. Đường đi từng mô hình</h3>
+      <div id="models"></div>
+      <div id="diverge"></div>
+    </div>
+  </div>
+</div>
+
+<div class="box">
+  <h3>4. Bảng so sánh 3 phiên bản (từ ket_qua/ung_dung/so_sanh.csv)</h3>
+  <div id="stats"></div>
+</div>
+
+<!-- trees.js chứa dữ liệu 3 cây đã chuyển từ C++ sang JSON -->
+<script src="trees.js"></script>
+
+<script>
+// ============================================================
+// BIẾN TOÀN CỤC: lấy dữ liệu cây do export_trees.py sinh ra
+// ============================================================
+var DATA = window.TREES_DATA || {};
+var STUDENT = DATA.student || {};
+
+function fmt(v) {
+  if (v === null || v === undefined) return "?";
+  if (Number.isInteger(v)) return String(v);
+  return String(Math.round(v * 100) / 100);
+}
+
+// Đổi object điều kiện thành chữ để hiển thị
+// Ví dụ: {type:"le", feature:"x", threshold:3} → "x ≤ 3"
+function condText(c) {
+  if (!c) return "";
+  if (c.type === "le")    return c.feature + " ≤ " + fmt(c.threshold);
+  if (c.type === "gt")    return c.feature + " > " + fmt(c.threshold);
+  if (c.type === "range") return fmt(c.low) + " < " + c.feature + " ≤ " + fmt(c.high);
+  return c.feature + " (mọi giá trị)";
+}
+function matchCond(c, sample) {
+  if (!c || c.type === "all") return true;
+  var v = sample[c.feature];
+  if (c.type === "le")    return v <= c.threshold;
+  if (c.type === "gt")    return v > c.threshold;
+  if (c.type === "range") return v > c.low && v <= c.high;
+  return true;
+}
+function predict(tree, sample) {
+  if (!tree || !tree.root) return { label: -1, steps: ["Không có cây"] };
+
+  var cur = tree.root;   // bắt đầu ở gốc
+  var steps = [];        // ghi lại từng bước đi để hiển thị
+
+  // Trong khi nút hiện tại CHƯA phải là lá
+  while (!cur.leaf) {
+    // Bước 1: ghi lại đang xét đặc trưng nào
+    steps.push("Xét " + cur.feature + " = " + fmt(sample[cur.feature]));
+
+    // Bước 2: tìm nhánh con khớp với mẫu
+    // (thử từng con, dùng matchCond để so sánh)
+    var chosen = null;
+    for (var i = 0; i < cur.children.length; i++) {
+      if (matchCond(cur.children[i].cond, sample)) {
+        chosen = cur.children[i];
+        break;
+      }
+    }
+    if (!chosen) break;  // không khớp nhánh nào
+
+    // Bước 3: ghi lại điều kiện nhánh đã chọn
+    steps.push("→ Đi nhánh: " + condText(chosen.cond));
+
+    // Bước 4: đi xuống nút con
+    cur = chosen;
+  }
+
+  // Đến lá: ghi kết quả
+  steps.push("Lá: dự đoán lớp " + cur.label + " (n=" + cur.n + ")");
+  return { label: cur.label, steps: steps, leaf: cur };
+}
+
+function firstDifference(t1, t2, sample) {
+  var n1 = t1.root, n2 = t2.root;   // con trỏ 2 cây
+  var depth = 0;
+
+  // Đi song song xuống dưới, so sánh từng tầng
+  while (n1 && n2 && !n1.leaf && !n2.leaf) {
+    // Tìm nhánh con của mỗi cây khớp với mẫu
+    var c1 = null, c2 = null;
+    for (var i = 0; i < n1.children.length; i++) {
+      if (matchCond(n1.children[i].cond, sample)) { c1 = n1.children[i]; break; }
+    }
+    for (var j = 0; j < n2.children.length; j++) {
+      if (matchCond(n2.children[j].cond, sample)) { c2 = n2.children[j]; break; }
+    }
+    if (!c1 || !c2) return null;
+
+    // Nếu khác đặc trưng hoặc khác điều kiện nhánh
+    // → đây chính là nút rẽ nhánh đầu tiên khác nhau
+    var cond1 = condText(c1.cond), cond2 = condText(c2.cond);
+    if (n1.feature !== n2.feature || cond1 !== cond2) {
+      return { depth: depth, cond1: cond1, cond2: cond2 };
+    }
+
+    // Giống nhau → đi tiếp
+    n1 = c1; n2 = c2;
+    depth++;
+  }
+  return null;  // hai cây không rẽ khác nhau
+}
+
+function update() {
+  // Kiểm tra đã có dữ liệu cây chưa
+  if (!STUDENT.cart || !STUDENT.id3 || !STUDENT.pruned) {
+    document.getElementById("models").innerHTML =
+      "<p>Chưa có dữ liệu cây. Hãy chạy: <code>python3 demo/export_trees.py</code></p>";
+    return;
+  }
+
+  // Lấy giá trị từ 4 slider
+  var sample = {
+    so_buoi_vang:  parseFloat(document.getElementById("r_vang").value),
+    diem_giua_ky:  parseFloat(document.getElementById("r_diem").value),
+    ty_le_nop_bai: parseFloat(document.getElementById("r_nop").value),
+    thang_sinh:    parseFloat(document.getElementById("r_thang").value)
+  };
+
+  // Cập nhật số hiển thị cạnh slider
+  document.getElementById("v_vang").textContent  = sample.so_buoi_vang;
+  document.getElementById("v_diem").textContent  = sample.diem_giua_ky;
+  document.getElementById("v_nop").textContent   = sample.ty_le_nop_bai;
+  document.getElementById("v_thang").textContent = sample.thang_sinh;
+
+  // Dự đoán bằng 3 mô hình
+  var cart   = predict(STUDENT.cart,   sample);
+  var id3    = predict(STUDENT.id3,    sample);
+  var pruned = predict(STUDENT.pruned, sample);
+
+  // Đếm số phiếu "nguy cơ" (>= 2 phiếu → kết luận nguy cơ)
+  var badVotes = 0;
+  if (cart.label   === 1) badVotes++;
+  if (id3.label    === 1) badVotes++;
+  if (pruned.label === 1) badVotes++;
+  var isBad = (badVotes >= 2);
+
+  // Hiển thị kết quả lớn
+  var rb = document.getElementById("resultBig");
+  rb.textContent = isBad ? "⚠️ CÓ NGUY CƠ TRƯỢT" : "✅ AN TOÀN";
+  rb.className   = "result-big " + (isBad ? "result-bad" : "result-good");
+
+  // Hiển thị đường đi của 3 mô hình
+  var names = { cart: "CART", id3: "ID3", pruned: "CART + cắt tỉa" };
+  var preds = { cart: cart, id3: id3, pruned: pruned };
+  var html = "";
+
+  ["cart", "id3", "pruned"].forEach(function(key) {
+    var p = preds[key];
+    var cls = (p.label === 1) ? "bad" : "good";
+    html += "<div class='model " + cls + "'>";
+    html += "<b>" + names[key] + " → " + (p.label === 1 ? "NGUY CƠ" : "AN TOÀN") + "</b>";
+    p.steps.forEach(function(s) {
+      html += "<div class='step'>" + s + "</div>";
+    });
+    html += "</div>";
+  });
+  document.getElementById("models").innerHTML = html;
+
+  // So sánh CART vs ID3: tìm nút rẽ nhánh đầu tiên khác nhau
+  var div = firstDifference(STUDENT.cart, STUDENT.id3, sample);
+  var divHtml = "";
+  if (cart.label !== id3.label || div) {
+    divHtml = "<div class='warn'>";
+    divHtml += "<b>So sánh CART vs ID3:</b> ";
+    if (cart.label !== id3.label) {
+      divHtml += "CART đoán lớp " + cart.label + ", ID3 đoán lớp " + id3.label + ". ";
+    }
+    if (div) {
+      divHtml += "Rẽ nhánh đầu tiên khác nhau tại độ sâu " + div.depth + ": ";
+      divHtml += "CART đi <b>" + div.cond1 + "</b>, ID3 đi <b>" + div.cond2 + "</b>.";
+    }
+    divHtml += "</div>";
+  }
+  document.getElementById("diverge").innerHTML = divHtml;
+
+  // Vẽ bảng so sánh (lấy từ stats_student)
+  renderTable();
+}
+
+
+function renderTable() {
+  var stats = DATA.stats_student || [];
+  if (!stats.length) {
+    document.getElementById("stats").innerHTML = "<p>Chưa có so_sanh.csv</p>";
+    return;
+  }
+
+  var html = "<table><tr>";
+  html += "<th>Phiên bản</th><th>Số nút</th><th>Độ sâu</th>";
+  html += "<th>Acc train</th><th>Acc test</th>";
+  html += "</tr>";
+
+  stats.forEach(function(r) {
+    var aT = parseFloat(r.acc_train);
+    var aE = parseFloat(r.acc_test);
+    html += "<tr>";
+    html += "<td><b>" + r.phien_ban + "</b></td>";
+    html += "<td>" + r.so_nut + "</td>";
+    html += "<td>" + r.do_sau + "</td>";
+    html += "<td>" + (isNaN(aT) ? "-" : (aT * 100).toFixed(2) + "%") + "</td>";
+    html += "<td><b>" + (isNaN(aE) ? "-" : (aE * 100).toFixed(2) + "%") + "</b></td>";
+    html += "</tr>";
+  });
+  html += "</table>";
+  html += "<p style='font-size:12px;color:#666'>" +
+          "Cột nhiễu <code>thang_sinh</code>: CART 2.44% · ID3 13.65% · CART + cắt tỉa <b>0%</b>." +
+          "</p>";
+  document.getElementById("stats").innerHTML = html;
+}
+
+// Nút preset: gán 4 giá trị rồi gọi update()
+function setPreset(vang, diem, nop, thang) {
+  document.getElementById("r_vang").value  = vang;
+  document.getElementById("r_diem").value  = diem;
+  document.getElementById("r_nop").value   = nop;
+  document.getElementById("r_thang").value = thang;
+  update();
+}
+
+// Mỗi khi kéo bất kỳ slider nào → tính lại kết quả
+document.getElementById("r_vang").oninput  = update;
+document.getElementById("r_diem").oninput  = update;
+document.getElementById("r_nop").oninput   = update;
+document.getElementById("r_thang").oninput = update;
+
+// Chạy lần đầu khi mở trang
+update();
+</script>
+</body>
+</html>
