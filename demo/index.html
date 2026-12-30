@@ -79,7 +79,7 @@
       <!-- 3 nút mẫu có sẵn -->
       <button onclick="setPreset(5,4.2,86,3)">Vắng 5, GK 4.2 (nguy cơ)</button>
       <button onclick="setPreset(0,8.8,95,7)">Vắng 0, GK 8.8 (an toàn)</button>
-      <button onclick="setPreset(2,7.6,83,4)">Mẫu CART vs ID3 khác nhau</button>
+      <button onclick="setPreset(2,7.6,83,4)">Mẫu CART và ID3 rẽ nhánh khác nhau</button>
     </div>
   </div>
 
@@ -88,6 +88,7 @@
     <div class="box">
       <h3>2. Kết quả dự đoán</h3>
       <div id="resultBig" class="result-big result-good">AN TOÀN</div>
+      <div id="resultNote" style="font-size:12px;color:#666;margin-top:6px;"></div>
     </div>
 
     <div class="box">
@@ -227,17 +228,24 @@ function update() {
   var id3    = predict(STUDENT.id3,    sample);
   var pruned = predict(STUDENT.pruned, sample);
 
-  // Đếm số phiếu "nguy cơ" (>= 2 phiếu → kết luận nguy cơ)
+  // Kết luận theo CART + cắt tỉa (mô hình tốt nhất)
+  var isBad = (pruned.label === 1);
+
+  // Đếm phiếu để hiển thị thêm cho minh bạch
   var badVotes = 0;
   if (cart.label   === 1) badVotes++;
   if (id3.label    === 1) badVotes++;
   if (pruned.label === 1) badVotes++;
-  var isBad = (badVotes >= 2);
 
   // Hiển thị kết quả lớn
   var rb = document.getElementById("resultBig");
   rb.textContent = isBad ? "⚠️ CÓ NGUY CƠ TRƯỢT" : "✅ AN TOÀN";
   rb.className   = "result-big " + (isBad ? "result-bad" : "result-good");
+  var note = document.getElementById("resultNote");
+  if (note) {
+    note.textContent = "Kết luận theo CART + cắt tỉa (mô hình tốt nhất, 94% test). Phiếu bầu: " +
+      badVotes + "/3 mô hình báo nguy cơ.";
+  }
 
   // Hiển thị đường đi của 3 mô hình
   var names = { cart: "CART", id3: "ID3", pruned: "CART + cắt tỉa" };

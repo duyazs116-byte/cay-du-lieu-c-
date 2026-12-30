@@ -102,9 +102,17 @@ static void classBalance(const std::vector<Sample>& d) {
 static bool loadData(App& a) {
     LoadReport r1, r2;
     a.built = false;
-    if (!loadCSV(a.trainPath, a.train, r1) || !loadCSV(a.testPath, a.test, r2)) return false;
+    a.train.clear();
+    a.test.clear();
+    if (!loadCSV(a.trainPath, a.train, r1) || !loadCSV(a.testPath, a.test, r2)) {
+        a.train.clear();
+        a.test.clear();
+        return false;
+    }
     if (r1.featureNames != r2.featureNames) {
         std::cout << "[Loi] Tep train va tep test khong cung cac cot dac trung.\n";
+        a.train.clear();
+        a.test.clear();
         return false;
     }
     setNumFeatures(r1.numFeatures);
@@ -115,9 +123,12 @@ static bool loadData(App& a) {
     classBalance(a.test);
     if (a.train.empty()) {
         std::cout << "[Loi] Tap huan luyen khong co mau hop le.\n";
+        a.train.clear();
+        a.test.clear();
         return false;
     }
-    if (a.test.empty()) std::cout << "[Canh bao] Tap kiem tra khong co mau hop le: cot Acc test se khong co y nghia.\n";
+    if (a.test.empty())
+        std::cout << "[Canh bao] Tap kiem tra khong co mau hop le: cot Acc test se khong co y nghia.\n";
     return true;
 }
 
