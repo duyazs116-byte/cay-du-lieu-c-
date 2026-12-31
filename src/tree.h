@@ -1,4 +1,5 @@
 // tree.h - Cấu trúc nút cây dùng chung cho CART và ID3; dự đoán, đếm nút, in cây
+
 #pragma once
 #include <iosfwd>
 #include <memory>
@@ -34,8 +35,7 @@ struct Tree {
 int childIndex(const Node* node, TreeKind kind, const double x[]);
 std::string branchText(const Node* node, TreeKind kind, int idx);
 
-int predict(const Tree& t, const double x[], std::vector<std::string>* trace = nullptr,
-            const Node** leafOut = nullptr);
+int predict(const Tree& t, const double x[], std::vector<std::string>* trace = nullptr, const Node** leafOut = nullptr);
 
 int countNodes(const Node* n);
 int countLeaves(const Node* n);
