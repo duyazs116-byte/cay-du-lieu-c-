@@ -10,7 +10,7 @@ struct Id3Params {
     int minSamplesSplit = 2;
 };
 
-// Rời rạc hóa: tính ranh giới nhóm cho từng đặc trưng CHỈ từ tập huấn luyện.
+// Rời rạc hóa: tính ranh giới nhóm cho từng đặc trưng chỉ từ tập huấn luyện.
 std::vector<std::vector<double>> computeCuts(const std::vector<Sample>& train, int numBins);
 
 Tree buildID3(const std::vector<Sample>& train, const Id3Params& p);
