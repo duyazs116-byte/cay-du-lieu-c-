@@ -1,12 +1,13 @@
 // id3.h - Thuật toán ID3 (độ lợi thông tin / entropy, tách nhiều nhánh theo nhóm giá trị)
+
 #pragma once
 #include <vector>
 
 #include "tree.h"
 
 struct Id3Params {
-    int numBins = 4;           // số nhóm giá trị tối đa cho mỗi đặc trưng số
-    int maxDepth = 1000;       // ID3 cổ điển: mỗi đặc trưng dùng 1 lần trên một đường đi -> sâu tối đa 4
+    int numBins = 4;          // số nhóm giá trị tối đa cho mỗi đặc trưng số
+    int maxDepth = 1000;      // ID3 cổ điển: mỗi đặc trưng dùng 1 lần trên một đường đi -> sâu tối đa 4
     int minSamplesSplit = 2;
 };
 
