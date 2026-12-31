@@ -35,7 +35,7 @@ static std::string countsText(const Node* n) {
 
 int predict(const Tree& t, const double x[], std::vector<std::string>* trace, const Node** leafOut) {
     const Node* cur = t.root.get();
-    while (cur && !cur->isLeaf()) {
+    while (cur && !cur->isLeaf()){
         int idx = childIndex(cur, t.kind, x);
         if (trace) {
             std::string step = "[do sau " + std::to_string(cur->depth) + "] " + featureName(cur->feature) +
