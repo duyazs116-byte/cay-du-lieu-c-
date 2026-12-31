@@ -181,7 +181,6 @@ g++ -std=c++17 src/*.cpp -o dtree -lstdc++fs
 ```
 
 Chạy tự động và lưu kết quả:
-
 ```
 ./dtree data/train.csv data/test.csv --batch --out=ket_qua/03_Tree
 ```
