@@ -1,11 +1,11 @@
 // id3.cpp
+
 #include "id3.h"
 
 #include <algorithm>
 #include <cmath>
 
 namespace {
-
 const double EPS = 1e-12;
 
 double entropy(int c0, int c1) {
@@ -72,7 +72,6 @@ struct Builder {
         return node;
     }
 };
-
 }  // namespace
 
 std::vector<std::vector<double>> computeCuts(const std::vector<Sample>& train, int numBins) {
@@ -107,8 +106,7 @@ Tree buildID3(const std::vector<Sample>& train, const Id3Params& p) {
     Tree t;
     t.name = "ID3";
     t.kind = TreeKind::ID3;
-    t.params = "Entropy, " + std::to_string(p.numBins) + " nhom/dac trung (phan vi)" +
-               (p.maxDepth < 1000 ? ", maxDepth=" + std::to_string(p.maxDepth) : std::string());
+    t.params = "Entropy, " + std::to_string(p.numBins) + " nhom/dac trung (phan vi)" + (p.maxDepth < 1000 ? ", maxDepth=" + std::to_string(p.maxDepth) : std::string());
     Builder b{train, p, computeCuts(train, p.numBins)};
     std::vector<int> idx(train.size());
     for (size_t i = 0; i < idx.size(); ++i) idx[i] = (int)i;
