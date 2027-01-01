@@ -184,5 +184,10 @@ Chạy tự động và lưu kết quả:
 ```
 ./dtree data/train.csv data/test.csv --batch --out=ket_qua/03_Tree
 ```
+chạy thử:
+```
+cd /workspaces/cay-du-lieu-c-/demo
+python3 -m http.server 8000
+```
 
 
